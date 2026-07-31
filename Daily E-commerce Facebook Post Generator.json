@@ -1,0 +1,238 @@
+{
+  "name": "Daily E-commerce Facebook Post Generator",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "id": "4bc9afbb-26c1-457e-b7f0-aebcfc1f69e7",
+      "name": "Every Day",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-3-flash-preview",
+          "mode": "list",
+          "cachedResultName": "models/gemini-3-flash-preview"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=สุ่มเลือกสินค้าไลฟ์สไตล์ยอดนิยมในไทย 5 ชิ้น ราคาไม่เกิน 300 บาท สำหรับวันที่ {{ $now.toFormat('yyyy-MM-dd') }} (เลือกชุดใหม่ที่แตกต่างจากวันก่อน ๆ)\n\nตอบกลับเป็น JSON array เท่านั้น (ห้ามมีข้อความอื่นหรือ markdown code fence) โดยมี object 5 ชิ้น แต่ละชิ้นมีคีย์ดังนี้ (เนื้อหาเป็นภาษาไทยธรรมชาติทั้งหมด):\n[\n  {\n    \"name\": \"ชื่อสินค้าภาษาไทย\",\n    \"price\": \"ราคาเป็นบาท เช่น 199 บาท\",\n    \"description\": \"รายละเอียดและจุดเด่นของสินค้า\",\n    \"script\": \"แคปชันป้ายยาสำหรับโพสต์ Facebook พร้อม Call-to-Action ให้คอมเมนต์คำว่า 'สนใจ'\"\n  }\n]"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {
+          "systemMessage": "You are an expert Thai e-commerce affiliate copywriter.\n\nMandatory Rules:\n1. Every time you run, select exactly 5 trendy, budget-friendly everyday products popular in Thailand (price under 300 Baht), e.g. portable fans, phone holders, LED lights. Do NOT include luxury or expensive items.\n2. Provide clear product details, key features and a persuasive Facebook caption in natural Thai.\n3. Pick a completely different, fresh set of 5 random trendy products every single day. Do not repeat products from previous days.\n4. Output strictly valid JSON (an array of 5 objects) with keys: name, price, description, script. No markdown, no extra text.",
+          "maxOutputTokens": 8000,
+          "temperature": 1
+        }
+      },
+      "id": "75a679d5-1d28-4f8d-a23a-607f04926e36",
+      "name": "Generate Products",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        224,
+        0
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "JitNbSlDOD4cPfGv",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Read AI text output (googleGemini simplify:true → content.parts[0].text)\nlet raw = '';\nconst j = $input.first().json;\nif (j && j.content && j.content.parts && j.content.parts[0]) {\n  raw = j.content.parts[0].text || '';\n} else if (j && typeof j.text === 'string') {\n  raw = j.text;\n} else {\n  raw = JSON.stringify(j);\n}\nraw = String(raw).trim();\nraw = raw.replace(/^```[a-zA-Z]*\\s*/,'').replace(/\\s*```$/,'').trim();\nlet products = [];\ntry {\n  products = JSON.parse(raw);\n} catch (e) {\n  const start = raw.indexOf('[');\n  const end = raw.lastIndexOf(']');\n  if (start !== -1 && end !== -1) {\n    try { products = JSON.parse(raw.slice(start, end + 1)); } catch (e2) { products = []; }\n  }\n}\nif (!Array.isArray(products)) {\n  products = products && Array.isArray(products.products) ? products.products : [];\n}\nproducts = products.slice(0, 5);\nreturn products.map((p) => {\n  const name = p.name || p['ชื่อสินค้า'] || '';\n  const price = p.price || p['ราคา'] || p['ราคาสินค้า'] || '';\n  const desc = p.description || p['รายละเอียด'] || p['รายละเอียดสินค้า'] || '';\n  const script = p.script || p['สคริปต์'] || p['สคริปต์สำหรับโพสต์ Facebook'] || '';\n  const message = '🛍️ ชื่อสินค้า: ' + name + '\\n' +\n    '💵 ราคาสินค้า: ' + price + '\\n' +\n    '📝 รายละเอียดสินค้า: ' + desc + '\\n' +\n    '✍️ สคริปต์สำหรับโพสต์ Facebook:\\n' + script;\n  return { json: { message: message, name: name, price: price } };\n});"
+      },
+      "id": "fb23b648-52e5-4bd4-889c-47d4904605ce",
+      "name": "Split Products",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://serpapi.com/search",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "serpApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "engine",
+              "value": "google_shopping"
+            },
+            {
+              "name": "q",
+              "value": "={{ $json.name }}"
+            },
+            {
+              "name": "gl",
+              "value": "th"
+            },
+            {
+              "name": "hl",
+              "value": "th"
+            },
+            {
+              "name": "google_domain",
+              "value": "google.co.th"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "1ce015e6-8750-44d2-976d-49e1edeea722",
+      "name": "Check Market Price",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        672,
+        0
+      ],
+      "credentials": {
+        "serpApi": {
+          "id": "rYwq0lseNwISgrIS",
+          "name": "SerpAPI account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const serp = $json;\nconst orig = $('Split Products').item.json;\nconst aiPriceNum = parseFloat(String(orig.price || '').replace(/[^0-9.]/g, '')) || null;\nconst shopping = Array.isArray(serp.shopping_results) ? serp.shopping_results : [];\nconst prices = shopping\n  .map((s) => (typeof s.extracted_price === 'number' ? s.extracted_price : parseFloat(String(s.price || '').replace(/[^0-9.]/g, ''))))\n  .filter((n) => typeof n === 'number' && !isNaN(n) && n > 0);\nlet note;\nif (prices.length === 0) {\n  note = '⚠️ ตรวจสอบราคาตลาดไม่ได้ (ไม่พบข้อมูลราคาอ้างอิง) — ราคาที่แสดงเป็นราคาประเมินโดย AI โปรดตรวจสอบก่อนใช้งานจริง';\n} else {\n  prices.sort((a, b) => a - b);\n  const min = prices[0];\n  const max = prices[prices.length - 1];\n  const sum = prices.reduce((a, b) => a + b, 0);\n  const avg = Math.round(sum / prices.length);\n  let cmp = '';\n  if (aiPriceNum) {\n    if (aiPriceNum < min) cmp = ' (ถูกกว่าราคาตลาด 👍)';\n    else if (aiPriceNum > max) cmp = ' (สูงกว่าราคาตลาด ⚠️)';\n    else cmp = ' (อยู่ในช่วงราคาตลาด ✅)';\n  }\n  note = '💹 ราคาตลาดอ้างอิง (Google Shopping): ' + min + '–' + max + ' บาท (เฉลี่ย ~' + avg + ' บาท)\\n' +\n    '🔖 ราคาที่ AI ประเมิน: ' + (aiPriceNum ? aiPriceNum + ' บาท' : (orig.price || '-')) + cmp;\n}\nconst message = (orig.message || '') + '\\n\\n' + note;\nreturn { message: message, name: orig.name, price: orig.price };"
+      },
+      "id": "41c0c7b3-4f8d-4372-951f-e48d0c2300aa",
+      "name": "Compare Price",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "7041507751",
+        "text": "={{ $json.message }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "9e4deb3a-db95-4a32-8d38-85ab26f8571e",
+      "name": "Send To Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1120,
+        0
+      ],
+      "webhookId": "35a28733-87c1-42cf-bd89-36fafd21a992",
+      "credentials": {
+        "telegramApi": {
+          "id": "0BoJsMxNNVmPJkwz",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Every Day": {
+      "main": [
+        [
+          {
+            "node": "Generate Products",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Products": {
+      "main": [
+        [
+          {
+            "node": "Split Products",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Products": {
+      "main": [
+        [
+          {
+            "node": "Check Market Price",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Market Price": {
+      "main": [
+        [
+          {
+            "node": "Compare Price",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compare Price": {
+      "main": [
+        [
+          {
+            "node": "Send To Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "errorWorkflow": "YUc4nWSE1I43106f"
+  },
+  "versionId": "222d3c8f-a4ef-4313-ba48-e046999a58fd",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "329cc48fa4bbe405a56f5637a8e86054968290b33ef0303e3b889173acce9e79"
+  },
+  "nodeGroups": [],
+  "id": "UDT4ucu5wWddAEo4",
+  "tags": []
+}
